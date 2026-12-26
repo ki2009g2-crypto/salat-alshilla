@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صالة الشلة</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="صالة الشلة"><meta name="theme-color" content="#062b33">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(circle at 50% 0,#12807a,#062b33 75%) fixed;color:#fff;font:700 1.05rem system-ui,sans-serif;min-height:100vh}
+#app{max-width:480px;margin:auto;padding:14px;display:flex;flex-direction:column;gap:12px;text-align:center}
+h1{color:#ffd23f;font-size:2.2rem}
+button,input,select{font:inherit;border:0;border-radius:16px;padding:14px;background:#fff;color:#1d1240;touch-action:manipulation}
+button{box-shadow:0 4px 0 #0005}button:active{transform:translateY(3px);box-shadow:none}
+.y{background:#ffd23f}.a{background:#ff6b70}.b{background:#3ddbc9}
+.chip{align-self:flex-end;font-size:.85rem;padding:8px 14px;border-radius:99px}
+.card{background:#ffffff14;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grid>*{font-size:2rem;min-height:66px;padding:0;background:#ffffff22;border-radius:14px;display:grid;place-items:center}
+.grid .on{background:#ffd23f}
+#field{position:relative;height:55vh;background:#0004;border-radius:22px;touch-action:none}
+#field button{position:absolute;width:68px;height:68px;border-radius:50%;font-size:2rem;padding:0}
+.count{font-size:7rem;color:#ffd23f}
+#msg{color:#ffd23f;min-height:1.4em}
+[hidden]{display:none!important}
+.split{display:grid;grid-template-columns:1fr 2px 1fr;gap:10px}
+.split>div{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0}
+.split>i{background:#fff6}
+.split input,.split select{width:100%;padding:12px 6px;text-align:center}
+#intro{position:fixed;inset:0;z-index:9;background:#062b33;display:grid;place-content:center;gap:14px;font-size:1.8rem;color:#fff;text-align:center}
+#intro p{opacity:0;animation:up .7s forwards}
+#intro p:nth-child(2){animation-delay:.8s}#intro p:nth-child(3){animation-delay:1.6s}
+@keyframes up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+.game{text-align:right}.game small{display:block;opacity:.7}
+.wordboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.wordcard{min-height:74px;padding:7px 3px;border-radius:12px;font-size:.88rem;line-height:1.25;white-space:normal;background:#fff;color:#062b33;box-shadow:0 3px 0 #0004}
+.wordcard small{display:block;font-size:.68rem;margin-top:4px}.wordcard:disabled{opacity:1}
+.teamrow{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}.teamtag{padding:7px 10px;border-radius:12px;background:#ffffff22;font-size:.9rem}
+
+</style>
+</head>
+<body>
+<div id="intro"><p>هلا بالشلة 👋</p><p>جمّع أصحابك</p><p>والتحدي يبدأ 🔥</p></div>
+<div id="app">جاري التحميل…</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp({
+apiKey:"AIzaSyBw6KIGa0-u3Dckr0RC7wsIPkVvDNZiqqk",
+authDomain:"salat-alshilla-45f12.firebaseapp.com",
+databaseURL:"https://salat-alshilla-45f12-default-rtdb.europe-west1.firebasedatabase.app",
+projectId:"salat-alshilla-45f12",
+appId:"1:859004639968:web:3d01637012da111ba9ce85"
+});
+const auth=firebase.auth(),db=firebase.database(),app=document.getElementById('app');
+const $=i=>document.getElementById(i);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const msg=t=>{if($('msg'))$('msg').textContent=t};
+const fail=e=>msg('صار خطأ: '+(e.code||e.message));
+const cups=p=>(p>=1?'🥉':'')+(p>=5?'🥈':'')+(p>=15?'🥇':'')+(p>=30?'🏆':'');
+let me,profile={name:'لاعب',points:0},code,room,ref,myScore=0,timers=[],seen='';
+let privateListenRef=null,privateListenPath='',secretMap=null,secretResolverSeen='',voteStartKey='';
+const clear=()=>{timers.forEach(clearTimeout);timers=[]};
+
+auth.onAuthStateChanged(async u=>{me=u;if(!u)return home();
+ try{const p=(await db.ref('users/'+u.uid).get()).val();if(p)profile=p;else if(!profile.name||profile.name==='لاعب')profile={name:'لاعب',points:0};home()}catch(e){home();fail(e)}});
+
+function loginPage(){app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>حسابك</h1><div class="card"><input id="em" type="email" dir="ltr" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر (٦ أو أكثر)"><input id="nm" maxlength="14" placeholder="اسمك (للحساب الجديد)"><button id="in" class="y">تسجيل دخول</button><button id="up" class="b">إنشاء حساب</button></div><p id="msg"></p>`;
+ $('bk').onclick=home;
+ $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
+ $('up').onclick=async()=>{const name=$('nm').value.trim();if(!name)return msg('اكتب اسمك');
+  try{profile={name,points:0};const c=await auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value);await db.ref('users/'+c.user.uid).set(profile);home()}catch(e){fail(e)}}}
+
+function home(){clear();app.innerHTML=`<button class="chip" id="acc">${me?'👤 '+esc(profile.name)+' | '+profile.points+' '+cups(profile.points):'👤 دخول / حساب جديد'}</button><h1>صالة الشلة</h1>
+ <div class="card split"><div><p>إنشاء غرفة</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${n===4?'selected':''}>${n} لاعبين</option>`).join('')}</select><button id="make" class="y">إنشاء</button></div><i></i>
+ <div><p>دخول غرفة</p><input id="code" inputmode="numeric" maxlength="4" placeholder="الرمز"><button id="join" class="b">دخول</button></div></div>
+ <button id="solo" class="b">🤖 العب لوحدك أو ضد بوت</button><button id="games" class="a">🎮 قائمة الألعاب</button><p id="msg"></p><small>النسخة ٦</small>`;
+ $('games').onclick=gameList;$('solo').onclick=()=>soloMenu();
+ $('acc').onclick=()=>{if(!me)return loginPage();app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>${esc(profile.name)}</h1><p>${profile.points} نقطة ${cups(profile.points)}</p><button id="out" class="a">تسجيل خروج</button>`;$('bk').onclick=home;$('out').onclick=()=>{profile={name:'لاعب',points:0};auth.signOut()}};
+ $('make').onclick=async()=>{if(!me)return loginPage();try{const max=+$('max').value;let c,ok=false;
+   while(!ok){c=String(1000+Math.floor(Math.random()*9000));ok=!(await db.ref('rooms/'+c).get()).exists()}
+   await db.ref('rooms/'+c).set({max,host:me.uid});enter(c,max)}catch(e){fail(e)}};
+ $('join').onclick=async()=>{if(!me)return loginPage();const c=$('code').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+   if(!/^\d{4}$/.test(c))return msg('الرمز ٤ أرقام');
+   try{const s=await db.ref('rooms/'+c).get();if(!s.exists())return msg('ما فيه غرفة بهالرمز');enter(c,s.val().max)}catch(e){fail(e)}}}
+
+async function enter(c,max){const players=db.ref('rooms/'+c+'/players');myScore=0;
+ const r=await players.transaction(p=>{p=p||{};if(!p[me.uid]&&Object.keys(p).length>=max)return;p[me.uid]=p[me.uid]||{name:profile.name,score:0};return p});
+ if(!r.committed)return msg('الغرفة ممتلئة');
+ code=c;ref=db.ref('rooms/'+c);shown='';playing='';app.innerHTML='<div id="top" class="card"></div><div id="menu" class="card"></div><div id="stage" class="card"></div><button id="leave">طلوع من الغرفة</button><p id="msg"></p>';$('leave').onclick=leave;
+ db.ref('.info/connected').on('value',s=>{if(!s.val())return;const m=players.child(me.uid);m.onDisconnect().remove();m.set({name:profile.name,score:myScore})});
+ ref.on('value',s=>{room=s.val()||{};room.players=room.players||{};if(room.players[me.uid])myScore=room.players[me.uid].score;render()},fail)}
+
+function stopSecretWatch(){if(privateListenRef)privateListenRef.off();privateListenRef=null;privateListenPath='';secretMap=null;secretResolverSeen=''}
+async function leave(){clear();stopSecretWatch();ref.off();db.ref('.info/connected').off();if(room&&room.host===me.uid){const next=ids().find(u=>u!==me.uid);if(next)await ref.child('host').set(next)}const m=ref.child('players/'+me.uid);m.onDisconnect().cancel();m.remove();home()}
+
+const ids=()=>Object.keys(room.players).sort();
+const host=()=>room.players[room.host]?room.host:ids()[0];
+const nameOf=u=>room.players[u]?esc(room.players[u].name):'لاعب طلع';
+function award(key){key=code+key;if(seen===key)return;seen=key;
+ try{if(localStorage.getItem('won')===key)return;localStorage.setItem('won',key)}catch(e){}
+ ref.child('players/'+me.uid+'/score').transaction(n=>(n||0)+1);
+ db.ref('users/'+me.uid+'/points').transaction(n=>(n||0)+1).then(r=>profile.points=r.snapshot.val())}
+
+const L={e:'سهل',m:'متوسط',h:'صعب'},NAMES={quiz:'أسئلة',miss:'وش الناقص؟',hunt:'صيد النجوم',secret:'الكلمة السرية'};
+// السؤال | الجواب الصحيح | خطأ | خطأ
+const Q={e:['كم عدد أيام الأسبوع؟|7|5|6','وش عاصمة السعودية؟|الرياض|جدة|الدمام','وش لون الموز الناضج؟|أصفر|أزرق|بنفسجي','أي حيوان يسمى سفينة الصحراء؟|الجمل|الحصان|الفيل','كم رجل للعنكبوت؟|8|6|10','كم شهر في السنة؟|12|10|11','وش نشرب من البقرة؟|الحليب|العسل|الزيت'],
+m:['وش أكبر محيط؟|الهادئ|الأطلسي|الهندي','وش عاصمة اليابان؟|طوكيو|بكين|سيول','كم ضلع للمسدس؟|6|5|8','أي كوكب يسمى الكوكب الأحمر؟|المريخ|الزهرة|المشتري','كم لاعب لفريق القدم في الملعب؟|11|9|12','وش أطول حيوان؟|الزرافة|الفيل|الجمل','كم دقيقة في ساعتين ونص؟|150|130|180'],
+h:['وش عاصمة أستراليا؟|كانبرا|سيدني|ملبورن','وش أكبر كوكب؟|المشتري|زحل|نبتون','كم عدد عظام الإنسان البالغ؟|206|180|230','وش الرمز الكيميائي للذهب؟|Au|Ag|Gd','وش أصغر دولة بالمساحة؟|الفاتيكان|موناكو|مالطا','كم ناتج 17 × 6؟|102|96|112','في أي قارة صحراء أتاكاما؟|أمريكا الجنوبية|أفريقيا|آسيا']};
+const ITEMS='🍎 🍌 🍇 🍉 🚗 ✈️ 🚲 ⚽ 🏀 🎸 🐪 🐱 🐶 🐟 🌴 🌙 ⭐ ☕ 🍕 🎈 🔑 📱 ⏰ 👓'.split(' ');
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let shown='',playing='';
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const INFO={quiz:['❓','٥ أسئلة، الأكثر صح يفوز'],miss:['🖼️','احفظ الصورة واعرف وش اختفى'],hunt:['⭐','اجمع النجوم بأسرع وقت ولا تلمس 💣'],secret:['🕵️','فريقان، والقائد يعطي تلميحًا من كلمة ورقم']};
+function gameList(){app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>قائمة الألعاب</h1>'+Object.keys(INFO).map(g=>`<div class="card game"><b>${INFO[g][0]} ${NAMES[g]}</b><small>${INFO[g][1]}</small></div>`).join('')+'<p>أنشئ غرفة وصوتوا على اللعبة 👇</p><button id="go" class="y">إلى الغرف</button>';$('bk').onclick=$('go').onclick=home}
+function vote(){const v=room.votes||{},m=$('menu');
+ m.querySelectorAll('[data-g]').forEach(b=>{const g=b.dataset.g;b.textContent=INFO[g][0]+' '+NAMES[g]+' ('+ids().filter(u=>v[u]===g).length+')';b.style.outline=v[me.uid]===g?'4px solid #fff':''});
+ if(host()===me.uid&&ids().every(u=>v[u])){const voteKey=ids().map(u=>u+':'+v[u]).join('|');if(voteStartKey!==voteKey){voteStartKey=voteKey;setTimeout(()=>{const x=room.votes||{};if(!ids().every(u=>x[u])){voteStartKey='';return}
+  const n=g=>ids().filter(u=>x[u]===g).length,best=Math.max(...Object.keys(INFO).map(n));
+  start(mix(Object.keys(INFO).filter(g=>n(g)===best))[0],$('lv').value)},600)}}}
+let solo={lv:'e',bot:''};
+function soloMenu(){clear();const opt=(list,sel)=>list.map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('');
+ app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>لعب فردي</h1><div class="card"><p>مستوى اللعبة</p><select id="lv">'+opt(Object.entries(L),solo.lv)+'</select><p>الخصم</p><select id="bot">'+opt([['','لوحدك'],['e','بوت سهل 🤖'],['m','بوت متوسط 🤖'],['h','بوت صعب 🤖']],solo.bot)+'</select></div>'+Object.keys(INFO).filter(g=>g!=='secret').map(g=>`<button data-g="${g}" class="y">${INFO[g][0]} ${NAMES[g]}</button>`).join('');
+ $('bk').onclick=home;
+ app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{solo={lv:$('lv').value,bot:$('bot').value};soloPlay(b.dataset.g)})}
+function soloPlay(g){clear();const s=build(g,solo.lv);s.solo=true;app.innerHTML='<button class="chip" id="bk">رجوع</button><div id="stage" class="card"></div>';$('bk').onclick=soloMenu;countdown(s,3)}
+function botScore(s){const b=solo.bot,hit=p=>Math.random()<p;
+ if(s.g==='quiz')return s.qs.filter(()=>hit({e:.35,m:.55,h:.75}[b])).length;
+ if(s.g==='miss')return s.gone.filter(()=>hit({e:.35,m:.55,h:.75}[b])).length;
+ return Math.round({e:8,m:12,h:16}[s.lv]*{e:1200,m:900,h:700}[b]*(.85+Math.random()*.3))}
+function soloEnd(s,score){const low=s.g==='hunt',show=v=>low?(v/1000).toFixed(1)+' ثانية':v+' صح';
+ let h='<p>نتيجتك: '+show(score)+'</p>';
+ if(solo.bot){const v=botScore(s);h='<h1>'+(score===v?'تعادل 🤝':(low?score<v:score>v)?'فزت 🏆':'فاز البوت 🤖')+'</h1>'+h+'<p>البوت: '+show(v)+'</p>'}else h='<h1>خلصت 👏</h1>'+h;
+ $('stage').innerHTML=h+(s.g==='miss'?'<p>الناقص كان: '+s.gone.join(' ')+'</p>':'')+'<button id="again" class="y">مرة ثانية</button>';$('again').onclick=()=>soloPlay(s.g)}
+function build(g,lv){const s={g,lv,id:Date.now()};
+ if(g==='quiz')s.qs=mix(Q[lv]).slice(0,5);
+ if(g==='miss'){const [n,k]={e:[9,1],m:[12,2],h:[16,3]}[lv],p=mix(ITEMS);s.items=p.slice(0,n);s.gone=mix(s.items).slice(0,k);s.opts=mix([...s.gone,...p.slice(n,n+4)])}
+ return s}
+const SECRET_WORDS='مفتاح قمر بحر نمر كتاب سحابة هاتف صقر نافذة قطار جزيرة ساعة مرآة حصان قلم بركان خوذة عسل مطر صندوق ريشة نجمة تاج جسر فنجان روبوت صحراء رادار شاطئ بوصلة مصباح فراشة'.split(' ');
+function buildSecret(){const first=Math.random()<.5?'red':'blue',other=first==='red'?'blue':'red';const codes=mix([...Array(6).fill(first),...Array(5).fill(other),...Array(4).fill('neutral'),'assassin']);return {g:'secret',id:Date.now(),phase:'setup',words:mix(SECRET_WORDS).slice(0,16),teams:{},captains:{red:null,blue:null},firstTeam:first,goals:{[first]:6,[other]:5},scores:{red:0,blue:0},revealed:{},clue:null,guessesLeft:0,pending:null,_codes:codes}}
+async function start(g,lv){if(g==='secret'){try{const s=buildSecret(),codes=s._codes;delete s._codes;await db.ref('privateGames/'+code).remove();await db.ref('privateGames/'+code+'/_host').set({key:{codes,goals:s.goals}});await ref.update({state:s,votes:null})}catch(e){fail(e)}return}ref.update({state:build(g,lv),votes:null})}
+
+function render(){const s=room.state,isHost=host()===me.uid;if(room.host&&!room.players[room.host]&&ids()[0]===me.uid)ref.child('host').set(me.uid);
+ $('top').innerHTML=`<p>رمز الغرفة <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' ⭐'+room.players[u].score).join(' | ')}</p>`;
+ if(s&&s.g==='secret'){renderSecret(s);return}else stopSecretWatch();
+ const busy=s&&!s.over&&!ids().every(u=>(s.res||{})[u]!==undefined);
+ const m=$('menu');m.hidden=!!busy;
+ const key=isHost?'h':'p';if(m.dataset.k!==key){m.dataset.k=key;
+  m.innerHTML='<p style="color:#ffd23f">🗳️ لازم تصوت على اللعبة اللي تبيها</p><small>تبدأ لما الكل يصوت</small>'+(isHost?'<select id="lv"><option value="e">سهل</option><option value="m">متوسط</option><option value="h">صعب</option></select>':'')+'<button data-g="quiz" class="b"></button><button data-g="miss" class="a"></button><button data-g="hunt" class="y"></button><button data-g="secret" class="y"></button>';
+  m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>ref.child('votes/'+me.uid).set(b.dataset.g))}
+ if(!busy)vote();
+ $('stage').hidden=!s;if(!s)return;
+ if(!busy)return results(s);
+ if(playing!==String(s.id)){clear();playing=String(s.id);shown='';countdown(s,3);
+  later(()=>{if(host()===me.uid)ref.child('state').transaction(x=>x&&x.id===s.id?{...x,over:true}:x)},s.g==='quiz'?75000:45000)}}
+
+function secretTeamNames(team){return ids().filter(u=>(room.state.teams||{})[u]===team).map(nameOf)}
+function secretMapWatch(s){const isCaptain=s.phase!=='setup'&&((s.captains||{}).red===me.uid||(s.captains||{}).blue===me.uid);if(!isCaptain){stopSecretWatch();return}const path='privateGames/'+code+'/'+me.uid;if(privateListenPath===path)return;if(privateListenRef)privateListenRef.off();privateListenPath=path;privateListenRef=db.ref(path);privateListenRef.on('value',snap=>{secretMap=snap.val()&&snap.val().key||null;if(room&&room.state&&room.state.g==='secret')renderSecret(room.state)},fail)}
+async function joinSecretTeam(team){const s=room.state;if(!s||s.phase!=='setup')return;const caps=s.captains||{};if((caps.red===me.uid&&team!=='red')||(caps.blue===me.uid&&team!=='blue'))return msg('أنت قائد فريق، ما تقدر تنتقل');try{await ref.child('state/teams/'+me.uid).set(team)}catch(e){fail(e)}}
+async function claimSecretCaptain(team){const s=room.state;if(!s||s.phase!=='setup')return;const caps=s.captains||{},other=team==='red'?'blue':'red';if(caps[other]===me.uid)return msg('أنت قائد الفريق الثاني بالفعل');try{const r=await ref.child('state/captains/'+team).transaction(v=>(!v||v===me.uid||!ids().includes(v))?me.uid:v);if(!r.committed||r.snapshot.val()!==me.uid)return msg('تم اختيار قائد هذا الفريق');await ref.child('state/teams/'+me.uid).set(team)}catch(e){fail(e)}}
+async function launchSecretMatch(){if(host()!==me.uid)return;try{const snap=await ref.child('state').get(),s=snap.val();if(!s||s.phase!=='setup')return;const red=ids().filter(u=>s.teams&&s.teams[u]==='red'),blue=ids().filter(u=>s.teams&&s.teams[u]==='blue');const cr=s.captains&&s.captains.red,cb=s.captains&&s.captains.blue;if(red.length<2||blue.length<2||!cr||!cb||cr===cb||!red.includes(cr)||!blue.includes(cb))return msg('يلزم لاعبان على الأقل وقائد في كل فريق');const hidden=await db.ref('privateGames/'+code+'/_host').get(),key=hidden.val()&&hidden.val().key;if(!key||!Array.isArray(key.codes))return msg('تعذر تحميل خريطة اللعبة السرية');await Promise.all([cr,cb].map(uid=>db.ref('privateGames/'+code+'/'+uid).set({key})));await ref.child('state').update({phase:'play',turn:s.firstTeam,clue:null,guessesLeft:0,pending:null,revealed:{},scores:{red:0,blue:0},lastGuess:null})}catch(e){fail(e)}}
+function resolveSecretPending(s){const p=s.pending;if(!p||!secretMap||secretResolverSeen===p.id)return;const key=secretMap.codes&&secretMap.codes[Number(p.index)];if(!key)return;secretResolverSeen=p.id;ref.child('state').transaction(cur=>{if(!cur||cur.phase!=='play'||!cur.pending||cur.pending.id!==p.id)return;const i=Number(p.index);if(cur.revealed&&cur.revealed[i]){cur.pending=null;return cur}const turn=cur.turn,other=turn==='red'?'blue':'red';cur.revealed=cur.revealed||{};cur.scores=cur.scores||{red:0,blue:0};cur.revealed[i]=key;cur.lastGuess={word:cur.words[i],category:key,by:p.by,team:turn};cur.pending=null;if(key==='assassin'){cur.phase='done';cur.winner=other;cur.endReason='تم اختيار الكلمة القاتلة'}else if(key===turn){cur.scores[turn]=(cur.scores[turn]||0)+1;if(cur.scores[turn]>=(cur.goals[turn]||99)){cur.phase='done';cur.winner=turn;cur.endReason='اكتشف الفريق كل كلماته'}else if((cur.guessesLeft||0)<=1){cur.turn=other;cur.clue=null;cur.guessesLeft=0}else cur.guessesLeft--}else{if(key===other){cur.scores[other]=(cur.scores[other]||0)+1;if(cur.scores[other]>=(cur.goals[other]||99)){cur.phase='done';cur.winner=other;cur.endReason='اكتشف الفريق كل كلماته'}}if(cur.phase!=='done'){cur.turn=other;cur.clue=null;cur.guessesLeft=0}}return cur}).then(r=>{if(!r.committed)secretResolverSeen=''}).catch(e=>{secretResolverSeen='';fail(e)})}
+function submitSecretClue(){const s=room.state,team=s.turn;if(!s||s.phase!=='play'||s.captains[team]!==me.uid||s.clue)return;const word=$('secretHint').value.trim(),n=+$('secretCount').value;if(!word||/\s/.test(word)||word.length>18)return msg('التلميح يكون كلمة واحدة');if(!Number.isInteger(n)||n<1||n>5)return msg('اختر رقمًا من ١ إلى ٥');if(s.words.includes(word))return msg('لا تستخدم كلمة موجودة في اللوحة');ref.child('state').update({clue:{word,number:n,team},guessesLeft:n+1,lastGuess:null}).catch(fail)}
+function submitSecretGuess(i){const s=room.state;if(!s||s.phase!=='play'||!s.clue||s.turn!==(s.teams||{})[me.uid]||s.captains[s.turn]===me.uid||s.pending||s.revealed&&s.revealed[i])return;ref.child('state/pending').set({id:String(Date.now())+'_'+me.uid,index:i,by:me.uid}).catch(fail)}
+function stopSecretTurn(){const team=room.state&&room.state.turn;if(!team||room.state.teams[me.uid]!==team||room.state.captains[team]===me.uid)return;ref.child('state').transaction(s=>{if(!s||s.phase!=='play'||s.turn!==team||!s.clue||s.pending)return;s.turn=team==='red'?'blue':'red';s.clue=null;s.guessesLeft=0;return s})}
+function renderSecret(s){$('menu').hidden=true;$('stage').hidden=false;secretMapWatch(s);const teams=s.teams||{},caps=s.captains||{},red=ids().filter(u=>teams[u]==='red'),blue=ids().filter(u=>teams[u]==='blue'),myTeam=teams[me.uid],captainTeam=caps.red===me.uid?'red':caps.blue===me.uid?'blue':null;
+ if(s.phase==='setup'){$('stage').innerHTML=`<h2>🕵️ الكلمة السرية</h2><p>كوّنوا فريقين. كل فريق يحتاج قائدًا ولاعبًا واحدًا على الأقل للتخمين.</p><div class="split"><div><h3 style="color:#ff8588">🔴 الفريق الأحمر (${red.length})</h3><div class="teamrow">${red.map(nameOf).map(n=>`<span class="teamtag">${n}</span>`).join('')||'—'}</div><p>القائد: ${caps.red?nameOf(caps.red):'لم يُحدد'}</p><button class="a" id="joinRed">انضم للأحمر</button><button class="a" id="capRed">كن قائد الأحمر</button></div><i></i><div><h3 style="color:#3ddbc9">🔵 الفريق الأزرق (${blue.length})</h3><div class="teamrow">${blue.map(nameOf).map(n=>`<span class="teamtag">${n}</span>`).join('')||'—'}</div><p>القائد: ${caps.blue?nameOf(caps.blue):'لم يُحدد'}</p><button class="b" id="joinBlue">انضم للأزرق</button><button class="b" id="capBlue">كن قائد الأزرق</button></div></div><p>فريقك الحالي: ${myTeam==='red'?'🔴 الأحمر':myTeam==='blue'?'🔵 الأزرق':'لم تختر بعد'} ${captainTeam?' — أنت القائد':''}</p>${host()===me.uid?'<button class="y" id="launchSecret">ابدأ التحدي</button>':''}<p id="msg"></p>`;$('joinRed').onclick=()=>joinSecretTeam('red');$('joinBlue').onclick=()=>joinSecretTeam('blue');$('capRed').onclick=()=>claimSecretCaptain('red');$('capBlue').onclick=()=>claimSecretCaptain('blue');if($('launchSecret'))$('launchSecret').onclick=launchSecretMatch;return}
+ if(s.phase==='done'){const winner=s.winner;$('stage').innerHTML=`<h1>${winner==='red'?'🔴 فاز الفريق الأحمر!':'🔵 فاز الفريق الأزرق!'}</h1><p>${esc(s.endReason||'انتهت اللعبة')}</p><p>الأحمر: ${s.scores.red} | الأزرق: ${s.scores.blue}</p><p>القائدان: ${caps.red?nameOf(caps.red):'—'} / ${caps.blue?nameOf(caps.blue):'—'}</p>`;if(myTeam===winner)award(s.id);return}
+ if(captainTeam)resolveSecretPending(s);
+ const activeCaptain=caps[s.turn]===me.uid,canGive=activeCaptain&&!s.clue&&!s.pending,canGuess=!!s.clue&&myTeam===s.turn&&!captainTeam&&!s.pending;const catInfo={red:['🔴','الأحمر','#ff6b70','#062b33'],blue:['🔵','الأزرق','#3ddbc9','#062b33'],neutral:['⚪','محايد','#e5e7eb','#062b33'],assassin:['💣','قاتلة','#111827','#fff']};
+ const board=(s.words||[]).map((w,i)=>{const revealed=s.revealed&&s.revealed[i],cat=secretMap&&secretMap.codes&&secretMap.codes[i],visibleCat=revealed||((captainTeam)&&cat);let style='';if(visibleCat&&catInfo[visibleCat])style=`background:${catInfo[visibleCat][2]};color:${catInfo[visibleCat][3]}`;return `<button class="wordcard" data-guess="${i}" ${(!canGuess||revealed)?'disabled':''} style="${style}">${esc(w)}${visibleCat&&catInfo[visibleCat]?`<small>${catInfo[visibleCat][0]} ${catInfo[visibleCat][1]}</small>`:''}</button>`}).join('');
+ let controls='';if(canGive)controls=`<div class="card"><p>أنت قائد الفريق ${s.turn==='red'?'الأحمر 🔴':'الأزرق 🔵'}. أعطِ تلميحًا من كلمة واحدة ورقمًا.</p><input id="secretHint" maxlength="18" placeholder="اكتب التلميح"/><select id="secretCount">${[1,2,3,4,5].map(n=>`<option value="${n}">${n}</option>`).join('')}</select><button class="y" id="sendSecretHint">إرسال التلميح</button></div>`;else if(activeCaptain)controls='<p>أنت القائد. فريقك يحاول التخمين الآن.</p>';else if(canGuess)controls=`<p>دور فريقك — اختر كلمة. المحاولات المتبقية: ${s.guessesLeft}</p><button class="y" id="stopSecretTurn">إنهاء دورنا</button>`;else if(s.pending)controls='<p>يتم احتساب التخمين…</p>';else controls=`<p>الدور على ${s.turn==='red'?'الأحمر 🔴':'الأزرق 🔵'}${s.clue?' — انتظر تخمين الفريق':' — القائد يجهز التلميح'}</p>`;
+ $('stage').innerHTML=`<h2>🕵️ الكلمة السرية</h2><div class="teamrow"><span class="teamtag">🔴 ${s.scores.red} / ${s.goals.red}</span><span class="teamtag">🔵 ${s.scores.blue} / ${s.goals.blue}</span></div><p>الدور الحالي: <b>${s.turn==='red'?'الفريق الأحمر 🔴':'الفريق الأزرق 🔵'}</b></p>${s.clue?`<div class="card"><p>التلميح: <b style="color:#ffd23f;font-size:1.5rem">${esc(s.clue.word)}</b></p><p>الرقم: <b>${s.clue.number}</b> — المحاولات المتبقية: ${s.guessesLeft}</p></div>`:''}${controls}<div class="wordboard">${board}</div>${s.lastGuess?`<p>آخر اختيار: ${esc(s.lastGuess.word)} ${catInfo[s.lastGuess.category]?catInfo[s.lastGuess.category][0]:''}</p>`:''}<p class="teamtag">قائد الأحمر: ${caps.red?nameOf(caps.red):'—'} | قائد الأزرق: ${caps.blue?nameOf(caps.blue):'—'}</p><p id="msg"></p>`;
+ if($('sendSecretHint'))$('sendSecretHint').onclick=submitSecretClue;if($('stopSecretTurn'))$('stopSecretTurn').onclick=stopSecretTurn;$('stage').querySelectorAll('[data-guess]').forEach(b=>b.onclick=()=>submitSecretGuess(+b.dataset.guess));if(captainTeam&&!secretMap)$('stage').insertAdjacentHTML('afterbegin','<p>جارٍ تحميل خريطة القائد السرية…</p>')}
+
+function countdown(s,n){$('stage').innerHTML=`<p>${NAMES[s.g]}${s.g==='hunt'?'':' | '+L[s.lv]}</p><div class="count">${n}</div>`;
+ later(()=>n>1?countdown(s,n-1):({quiz,miss,hunt})[s.g](s),1000)}
+function done(s,score){if(s.solo)return soloEnd(s,score);ref.child('state/res/'+me.uid).set(score);$('stage').innerHTML='<h1>خلصت!</h1><p>انتظر الباقين…</p>'}
+
+function quiz(s,i=0,right=0){if(i>=s.qs.length)return done(s,right);
+ const [q,ok,x,y]=s.qs[i].split('|');let answered=false;
+ $('stage').innerHTML=`<p>سؤال ${i+1} من ${s.qs.length} (١٠ ثواني)</p><h2>${q}</h2>`+mix([ok,x,y]).map(o=>`<button data-o="${o}">${o}</button>`).join('');
+ const answer=o=>{if(answered)return;answered=true;clearTimeout(t);
+  $('stage').querySelectorAll('[data-o]').forEach(b=>{if(b.dataset.o===ok)b.className='b';else if(b.dataset.o===o)b.className='a'});
+  later(()=>quiz(s,i+1,right+(o===ok)),900)};
+ const t=setTimeout(()=>answer(null),10000);timers.push(t);
+ $('stage').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>answer(b.dataset.o))}
+
+function miss(s){const grid=hide=>'<div class="grid">'+s.items.map(x=>`<div>${hide&&s.gone.includes(x)?'':x}</div>`).join('')+'</div>';
+ $('stage').innerHTML='<p>احفظ الصورة (٥ ثواني)</p>'+grid(false);
+ later(()=>{$('stage').innerHTML='<div class="count">👀</div>'},5000);
+ later(()=>{const k=s.gone.length,sel=new Set();
+  $('stage').innerHTML=`<p>وش الناقص؟ اختر ${k}</p>`+grid(true)+'<div class="grid">'+s.opts.map(x=>`<button data-x="${x}">${x}</button>`).join('')+'</div>';
+  $('stage').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const x=b.dataset.x;sel.has(x)?sel.delete(x):sel.add(x);b.classList.toggle('on');
+   if(sel.size===k)done(s,s.gone.filter(g=>sel.has(g)).length)})},8000)}
+
+function hunt(s){const size={e:8,m:12,h:16}[s.lv],bombs={e:1,m:2,h:3}[s.lv];let hits=0,pen=0;const t0=performance.now();
+ $('stage').innerHTML='<p id="info"></p><div id="field"></div>';
+ const next=()=>{const f=$('field');f.innerHTML='';$('info').textContent='النجوم '+hits+' / '+size+' | لا تلمس 💣';
+  const cells=mix([...Array(12).keys()]).slice(0,bombs+1);
+  cells.forEach((c,i)=>{const b=document.createElement('button');b.textContent=i?'💣':'⭐';b.className=i?'a':'y';
+   b.style.left=(c%3*33+5)+'%';b.style.top=(Math.floor(c/3)*25+3)+'%';
+   b.onpointerdown=()=>{if(i){pen+=2000;b.remove();return}if(++hits>=size)return done(s,Math.round(performance.now()-t0+pen));next()};f.append(b)})};
+ next()}
+
+function results(s){const res=s.res||{},key='r'+s.id+Object.keys(res).length+!!s.over;if(shown===key)return;shown=key;clear();playing=String(s.id);
+ const low=s.g==='hunt',list=Object.entries(res).sort((a,b)=>low?a[1]-b[1]:b[1]-a[1]);
+ const best=list.length?list[0][1]:0,win=list.filter(e=>e[1]===best&&(low||best>0));
+ $('stage').innerHTML=`<h1>${win.length?'🏆 '+win.map(e=>nameOf(e[0])).join(' و '):'ما فاز أحد'}</h1>`+list.map(([u,v])=>`<p>${nameOf(u)}: ${low?(v/1000).toFixed(1)+' ثانية':v+' صح'}</p>`).join('')+(s.g==='miss'?'<p>الناقص كان: '+s.gone.join(' ')+'</p>':'');
+ if(win.some(e=>e[0]===me.uid))award(s.id)}
+setTimeout(()=>$('intro').remove(),3200);$('intro').onclick=e=>e.currentTarget.remove();
+</script>
+</body>
+</html>
