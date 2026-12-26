@@ -5,7 +5,7 @@
 <title>صالة الشلة</title>
 <style>
 *{box-sizing:border-box;margin:0}
-body{background:radial-gradient(circle at 50% 0,#4b32a0,#1b1140 70%) fixed;color:#fff;font:700 1.05rem system-ui,sans-serif;min-height:100vh}
+body{background:radial-gradient(circle at 50% 0,#12807a,#062b33 75%) fixed;color:#fff;font:700 1.05rem system-ui,sans-serif;min-height:100vh}
 #app{max-width:480px;margin:auto;padding:14px;display:flex;flex-direction:column;gap:12px;text-align:center}
 h1{color:#ffd23f;font-size:2.2rem}
 button,input,select{font:inherit;border:0;border-radius:16px;padding:14px;background:#fff;color:#1d1240;touch-action:manipulation}
@@ -20,9 +20,20 @@ button{box-shadow:0 4px 0 #0005}button:active{transform:translateY(3px);box-shad
 #field button{position:absolute;width:68px;height:68px;border-radius:50%;font-size:2rem;padding:0}
 .count{font-size:7rem;color:#ffd23f}
 #msg{color:#ffd23f;min-height:1.4em}
+[hidden]{display:none!important}
+.split{display:grid;grid-template-columns:1fr 2px 1fr;gap:10px}
+.split>div{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0}
+.split>i{background:#fff6}
+.split input,.split select{width:100%;padding:12px 6px;text-align:center}
+#intro{position:fixed;inset:0;z-index:9;background:#062b33;display:grid;place-content:center;gap:14px;font-size:1.8rem;color:#fff;text-align:center}
+#intro p{opacity:0;animation:up .7s forwards}
+#intro p:nth-child(2){animation-delay:.8s}#intro p:nth-child(3){animation-delay:1.6s}
+@keyframes up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+.game{text-align:right}.game small{display:block;opacity:.7}
 </style>
 </head>
 <body>
+<div id="intro"><p>هلا بالشلة 👋</p><p>جمّع أصحابك</p><p>والتحدي يبدأ 🔥</p></div>
 <div id="app">جاري التحميل…</div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -54,8 +65,10 @@ function loginPage(){app.innerHTML=`<button class="chip" id="bk">رجوع</butto
   try{profile={name,points:0};const c=await auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value);await db.ref('users/'+c.user.uid).set(profile);home()}catch(e){fail(e)}}}
 
 function home(){clear();app.innerHTML=`<button class="chip" id="acc">${me?'👤 '+esc(profile.name)+' | '+profile.points+' '+cups(profile.points):'👤 دخول / حساب جديد'}</button><h1>صالة الشلة</h1>
- <div class="card"><p>عدد اللاعبين</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select><button id="make" class="y">إنشاء غرفة</button></div>
- <div class="card"><input id="code" inputmode="numeric" maxlength="4" placeholder="رمز الغرفة"><button id="join" class="b">دخول إلى غرفة</button></div><p id="msg"></p>`;
+ <div class="card split"><div><p>إنشاء غرفة</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${n===4?'selected':''}>${n} لاعبين</option>`).join('')}</select><button id="make" class="y">إنشاء</button></div><i></i>
+ <div><p>دخول غرفة</p><input id="code" inputmode="numeric" maxlength="4" placeholder="الرمز"><button id="join" class="b">دخول</button></div></div>
+ <button id="games" class="a">🎮 قائمة الألعاب</button><p id="msg"></p><small>النسخة ٣</small>`;
+ $('games').onclick=gameList;
  $('acc').onclick=()=>{if(!me)return loginPage();app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>${esc(profile.name)}</h1><p>${profile.points} نقطة ${cups(profile.points)}</p><button id="out" class="a">تسجيل خروج</button>`;$('bk').onclick=home;$('out').onclick=()=>{profile={name:'لاعب',points:0};auth.signOut()}};
  $('make').onclick=async()=>{if(!me)return loginPage();try{const max=+$('max').value;let c,ok=false;
    while(!ok){c=String(1000+Math.floor(Math.random()*9000));ok=!(await db.ref('rooms/'+c).get()).exists()}
@@ -90,18 +103,26 @@ const ITEMS='🍎 🍌 🍇 🍉 🚗 ✈️ 🚲 ⚽ 🏀 🎸 🐪 🐱 🐶 �
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let shown='',playing='';
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const INFO={quiz:['❓','٥ أسئلة، الأكثر صح يفوز'],miss:['🖼️','احفظ الصورة واعرف وش اختفى'],hunt:['⭐','اجمع النجوم بأسرع وقت ولا تلمس 💣']};
+function gameList(){app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>قائمة الألعاب</h1>'+Object.keys(INFO).map(g=>`<div class="card game"><b>${INFO[g][0]} ${NAMES[g]}</b><small>${INFO[g][1]}</small></div>`).join('')+'<p>أنشئ غرفة وصوتوا على اللعبة 👇</p><button id="go" class="y">إلى الغرف</button>';$('bk').onclick=$('go').onclick=home}
+function vote(){const v=room.votes||{},m=$('menu');
+ m.querySelectorAll('[data-g]').forEach(b=>{const g=b.dataset.g;b.textContent=INFO[g][0]+' '+NAMES[g]+' ('+ids().filter(u=>v[u]===g).length+')';b.style.outline=v[me.uid]===g?'4px solid #fff':''});
+ if(host()===me.uid&&ids().every(u=>v[u]))setTimeout(()=>{const x=room.votes||{};if(!ids().every(u=>x[u]))return;
+  const n=g=>ids().filter(u=>x[u]===g).length,best=Math.max(...Object.keys(INFO).map(n));
+  start(mix(Object.keys(INFO).filter(g=>n(g)===best))[0],$('lv').value)},600)}
 function start(g,lv){const s={g,lv,id:Date.now()};
  if(g==='quiz')s.qs=mix(Q[lv]).slice(0,5);
  if(g==='miss'){const [n,k]={e:[9,1],m:[12,2],h:[16,3]}[lv],p=mix(ITEMS);s.items=p.slice(0,n);s.gone=mix(s.items).slice(0,k);s.opts=mix([...s.gone,...p.slice(n,n+4)])}
- ref.child('state').set(s)}
+ ref.update({state:s,votes:null})}
 
 function render(){const s=room.state,isHost=host()===me.uid;
  $('top').innerHTML=`<p>رمز الغرفة <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' ⭐'+room.players[u].score).join(' | ')}</p>`;
  const busy=s&&!s.over&&!ids().every(u=>(s.res||{})[u]!==undefined);
  const m=$('menu');m.hidden=!!busy;
  const key=isHost?'h':'p';if(m.dataset.k!==key){m.dataset.k=key;
-  m.innerHTML=isHost?'<select id="lv"><option value="e">سهل</option><option value="m">متوسط</option><option value="h">صعب</option></select><button data-g="quiz" class="b">❓ أسئلة</button><button data-g="miss" class="a">🖼️ وش الناقص؟</button><button data-g="hunt" class="y">⭐ صيد النجوم</button>':'<p>صاحب الغرفة يختار اللعبة</p>';
-  m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>start(b.dataset.g,$('lv').value))}
+  m.innerHTML='<p style="color:#ffd23f">🗳️ لازم تصوت على اللعبة اللي تبيها</p><small>تبدأ لما الكل يصوت</small>'+(isHost?'<select id="lv"><option value="e">سهل</option><option value="m">متوسط</option><option value="h">صعب</option></select>':'')+'<button data-g="quiz" class="b"></button><button data-g="miss" class="a"></button><button data-g="hunt" class="y"></button>';
+  m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>ref.child('votes/'+me.uid).set(b.dataset.g))}
+ if(!busy)vote();
  $('stage').hidden=!s;if(!s)return;
  if(!busy)return results(s);
  if(playing!==String(s.id)){clear();playing=String(s.id);shown='';countdown(s,3);
@@ -142,6 +163,7 @@ function results(s){const res=s.res||{},key='r'+s.id+Object.keys(res).length+!!s
  const best=list.length?list[0][1]:0,win=list.filter(e=>e[1]===best&&(low||best>0));
  $('stage').innerHTML=`<h1>${win.length?'🏆 '+win.map(e=>nameOf(e[0])).join(' و '):'ما فاز أحد'}</h1>`+list.map(([u,v])=>`<p>${nameOf(u)}: ${low?(v/1000).toFixed(1)+' ثانية':v+' صح'}</p>`).join('')+(s.g==='miss'?'<p>الناقص كان: '+s.gone.join(' ')+'</p>':'');
  if(win.some(e=>e[0]===me.uid))award(s.id)}
+setTimeout(()=>$('intro').remove(),3200);$('intro').onclick=e=>e.currentTarget.remove();
 </script>
 </body>
 </html>
