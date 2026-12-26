@@ -67,8 +67,8 @@ function loginPage(){app.innerHTML=`<button class="chip" id="bk">رجوع</butto
 function home(){clear();app.innerHTML=`<button class="chip" id="acc">${me?'👤 '+esc(profile.name)+' | '+profile.points+' '+cups(profile.points):'👤 دخول / حساب جديد'}</button><h1>صالة الشلة</h1>
  <div class="card split"><div><p>إنشاء غرفة</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${n===4?'selected':''}>${n} لاعبين</option>`).join('')}</select><button id="make" class="y">إنشاء</button></div><i></i>
  <div><p>دخول غرفة</p><input id="code" inputmode="numeric" maxlength="4" placeholder="الرمز"><button id="join" class="b">دخول</button></div></div>
- <button id="games" class="a">🎮 قائمة الألعاب</button><p id="msg"></p><small>النسخة ٣</small>`;
- $('games').onclick=gameList;
+ <button id="solo" class="b">🤖 العب لوحدك أو ضد بوت</button><button id="games" class="a">🎮 قائمة الألعاب</button><p id="msg"></p><small>النسخة ٤</small>`;
+ $('games').onclick=gameList;$('solo').onclick=()=>soloMenu();
  $('acc').onclick=()=>{if(!me)return loginPage();app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>${esc(profile.name)}</h1><p>${profile.points} نقطة ${cups(profile.points)}</p><button id="out" class="a">تسجيل خروج</button>`;$('bk').onclick=home;$('out').onclick=()=>{profile={name:'لاعب',points:0};auth.signOut()}};
  $('make').onclick=async()=>{if(!me)return loginPage();try{const max=+$('max').value;let c,ok=false;
    while(!ok){c=String(1000+Math.floor(Math.random()*9000));ok=!(await db.ref('rooms/'+c).get()).exists()}
@@ -110,10 +110,25 @@ function vote(){const v=room.votes||{},m=$('menu');
  if(host()===me.uid&&ids().every(u=>v[u]))setTimeout(()=>{const x=room.votes||{};if(!ids().every(u=>x[u]))return;
   const n=g=>ids().filter(u=>x[u]===g).length,best=Math.max(...Object.keys(INFO).map(n));
   start(mix(Object.keys(INFO).filter(g=>n(g)===best))[0],$('lv').value)},600)}
-function start(g,lv){const s={g,lv,id:Date.now()};
+let solo={lv:'e',bot:''};
+function soloMenu(){clear();const opt=(list,sel)=>list.map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('');
+ app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>لعب فردي</h1><div class="card"><p>مستوى اللعبة</p><select id="lv">'+opt(Object.entries(L),solo.lv)+'</select><p>الخصم</p><select id="bot">'+opt([['','لوحدي'],['e','بوت سهل 🤖'],['m','بوت متوسط 🤖'],['h','بوت صعب 🤖']],solo.bot)+'</select></div>'+Object.keys(INFO).map(g=>`<button data-g="${g}" class="y">${INFO[g][0]} ${NAMES[g]}</button>`).join('');
+ $('bk').onclick=home;
+ app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{solo={lv:$('lv').value,bot:$('bot').value};soloPlay(b.dataset.g)})}
+function soloPlay(g){clear();const s=build(g,solo.lv);s.solo=true;app.innerHTML='<button class="chip" id="bk">رجوع</button><div id="stage" class="card"></div>';$('bk').onclick=soloMenu;countdown(s,3)}
+function botScore(s){const b=solo.bot,hit=p=>Math.random()<p;
+ if(s.g==='quiz')return s.qs.filter(()=>hit({e:.35,m:.55,h:.75}[b])).length;
+ if(s.g==='miss')return s.gone.filter(()=>hit({e:.35,m:.55,h:.75}[b])).length;
+ return Math.round({e:8,m:12,h:16}[s.lv]*{e:1200,m:900,h:700}[b]*(.85+Math.random()*.3))}
+function soloEnd(s,score){const low=s.g==='hunt',show=v=>low?(v/1000).toFixed(1)+' ثانية':v+' صح';
+ let h='<p>نتيجتك: '+show(score)+'</p>';
+ if(solo.bot){const v=botScore(s);h='<h1>'+(score===v?'تعادل 🤝':(low?score<v:score>v)?'فزت 🏆':'فاز البوت 🤖')+'</h1>'+h+'<p>البوت: '+show(v)+'</p>'}else h='<h1>خلصت 👏</h1>'+h;
+ $('stage').innerHTML=h+(s.g==='miss'?'<p>الناقص كان: '+s.gone.join(' ')+'</p>':'')+'<button id="again" class="y">مرة ثانية</button>';$('again').onclick=()=>soloPlay(s.g)}
+function build(g,lv){const s={g,lv,id:Date.now()};
  if(g==='quiz')s.qs=mix(Q[lv]).slice(0,5);
  if(g==='miss'){const [n,k]={e:[9,1],m:[12,2],h:[16,3]}[lv],p=mix(ITEMS);s.items=p.slice(0,n);s.gone=mix(s.items).slice(0,k);s.opts=mix([...s.gone,...p.slice(n,n+4)])}
- ref.update({state:s,votes:null})}
+ return s}
+function start(g,lv){ref.update({state:build(g,lv),votes:null})}
 
 function render(){const s=room.state,isHost=host()===me.uid;
  $('top').innerHTML=`<p>رمز الغرفة <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' ⭐'+room.players[u].score).join(' | ')}</p>`;
@@ -130,7 +145,7 @@ function render(){const s=room.state,isHost=host()===me.uid;
 
 function countdown(s,n){$('stage').innerHTML=`<p>${NAMES[s.g]}${s.g==='hunt'?'':' | '+L[s.lv]}</p><div class="count">${n}</div>`;
  later(()=>n>1?countdown(s,n-1):({quiz,miss,hunt})[s.g](s),1000)}
-function done(s,score){ref.child('state/res/'+me.uid).set(score);$('stage').innerHTML='<h1>خلصت!</h1><p>انتظر الباقين…</p>'}
+function done(s,score){if(s.solo)return soloEnd(s,score);ref.child('state/res/'+me.uid).set(score);$('stage').innerHTML='<h1>خلصت!</h1><p>انتظر الباقين…</p>'}
 
 function quiz(s,i=0,right=0){if(i>=s.qs.length)return done(s,right);
  const [q,ok,x,y]=s.qs[i].split('|');let answered=false;
