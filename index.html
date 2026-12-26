@@ -5,15 +5,20 @@
 <title>صالة الشلة</title>
 <style>
 *{box-sizing:border-box;margin:0}
-body{background:#2b1d5c;color:#fff;font:700 1.1rem system-ui,sans-serif;min-height:100vh}
-#app{max-width:480px;margin:auto;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center}
-h1{color:#ffd23f}
-button,input,select{font:inherit;border:0;border-radius:14px;padding:14px;background:#fff;color:#1d1240;touch-action:manipulation}
-.y{background:#ffd23f}.a{background:#ff5a5f}.b{background:#2ec4b6}
-#hit{height:45vh;font-size:2rem}
+body{background:radial-gradient(circle at 50% 0,#4b32a0,#1b1140 70%) fixed;color:#fff;font:700 1.05rem system-ui,sans-serif;min-height:100vh}
+#app{max-width:480px;margin:auto;padding:14px;display:flex;flex-direction:column;gap:12px;text-align:center}
+h1{color:#ffd23f;font-size:2.2rem}
+button,input,select{font:inherit;border:0;border-radius:16px;padding:14px;background:#fff;color:#1d1240;touch-action:manipulation}
+button{box-shadow:0 4px 0 #0005}button:active{transform:translateY(3px);box-shadow:none}
+.y{background:#ffd23f}.a{background:#ff6b70}.b{background:#3ddbc9}
+.chip{align-self:flex-end;font-size:.85rem;padding:8px 14px;border-radius:99px}
+.card{background:#ffffff14;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.grid button{height:70px;font-size:1.8rem;background:#6a55c2;padding:0}
-.grid .open{background:#fff}
+.grid>*{font-size:2rem;min-height:66px;padding:0;background:#ffffff22;border-radius:14px;display:grid;place-items:center}
+.grid .on{background:#ffd23f}
+#field{position:relative;height:55vh;background:#0004;border-radius:22px;touch-action:none}
+#field button{position:absolute;width:68px;height:68px;border-radius:50%;font-size:2rem;padding:0}
+.count{font-size:7rem;color:#ffd23f}
 #msg{color:#ffd23f;min-height:1.4em}
 </style>
 </head>
@@ -39,29 +44,30 @@ const cups=p=>(p>=1?'🥉':'')+(p>=5?'🥈':'')+(p>=15?'🥇':'')+(p>=30?'🏆':
 let me,profile={name:'لاعب',points:0},code,room,ref,myScore=0,timers=[],seen='';
 const clear=()=>{timers.forEach(clearTimeout);timers=[]};
 
-auth.onAuthStateChanged(async u=>{me=u;if(!u)return loginPage();
- try{const s=await db.ref('users/'+u.uid).get();profile=s.val()||{name:u.displayName||'لاعب',points:0};home()}catch(e){app.innerHTML='<p id="msg"></p>';fail(e)}});
+auth.onAuthStateChanged(async u=>{me=u;if(!u)return home();
+ try{const p=(await db.ref('users/'+u.uid).get()).val();if(p)profile=p;else if(!profile.name||profile.name==='لاعب')profile={name:'لاعب',points:0};home()}catch(e){home();fail(e)}});
 
-function loginPage(){app.innerHTML=`<h1>صالة الشلة</h1><input id="em" type="email" dir="ltr" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر (٦ أو أكثر)"><input id="nm" maxlength="14" placeholder="اسمك (للحساب الجديد)"><button id="in" class="y">تسجيل دخول</button><button id="up" class="b">إنشاء حساب</button><p id="msg"></p>`;
+function loginPage(){app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>حسابك</h1><div class="card"><input id="em" type="email" dir="ltr" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر (٦ أو أكثر)"><input id="nm" maxlength="14" placeholder="اسمك (للحساب الجديد)"><button id="in" class="y">تسجيل دخول</button><button id="up" class="b">إنشاء حساب</button></div><p id="msg"></p>`;
+ $('bk').onclick=home;
  $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
  $('up').onclick=async()=>{const name=$('nm').value.trim();if(!name)return msg('اكتب اسمك');
-  try{const c=await auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value);profile={name,points:0};await db.ref('users/'+c.user.uid).set(profile);home()}catch(e){fail(e)}}}
+  try{profile={name,points:0};const c=await auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value);await db.ref('users/'+c.user.uid).set(profile);home()}catch(e){fail(e)}}}
 
-function home(){clear();app.innerHTML=`<h1>صالة الشلة</h1><p>${esc(profile.name)} | ${profile.points} نقطة ${cups(profile.points)}</p>
- <p>عدد اللاعبين</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select><button id="make" class="y">إنشاء غرفة</button>
- <input id="code" inputmode="numeric" maxlength="4" placeholder="رمز الغرفة"><button id="join" class="b">دخول إلى غرفة</button><button id="out">تسجيل خروج</button><p id="msg"></p>`;
- $('out').onclick=()=>auth.signOut();
- $('make').onclick=async()=>{try{const max=+$('max').value;let c,ok=false;
+function home(){clear();app.innerHTML=`<button class="chip" id="acc">${me?'👤 '+esc(profile.name)+' | '+profile.points+' '+cups(profile.points):'👤 دخول / حساب جديد'}</button><h1>صالة الشلة</h1>
+ <div class="card"><p>عدد اللاعبين</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select><button id="make" class="y">إنشاء غرفة</button></div>
+ <div class="card"><input id="code" inputmode="numeric" maxlength="4" placeholder="رمز الغرفة"><button id="join" class="b">دخول إلى غرفة</button></div><p id="msg"></p>`;
+ $('acc').onclick=()=>{if(!me)return loginPage();app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>${esc(profile.name)}</h1><p>${profile.points} نقطة ${cups(profile.points)}</p><button id="out" class="a">تسجيل خروج</button>`;$('bk').onclick=home;$('out').onclick=()=>{profile={name:'لاعب',points:0};auth.signOut()}};
+ $('make').onclick=async()=>{if(!me)return loginPage();try{const max=+$('max').value;let c,ok=false;
    while(!ok){c=String(1000+Math.floor(Math.random()*9000));ok=!(await db.ref('rooms/'+c).get()).exists()}
    await db.ref('rooms/'+c).set({max,host:me.uid});enter(c,max)}catch(e){fail(e)}};
- $('join').onclick=async()=>{const c=$('code').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+ $('join').onclick=async()=>{if(!me)return loginPage();const c=$('code').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
    if(!/^\d{4}$/.test(c))return msg('الرمز ٤ أرقام');
    try{const s=await db.ref('rooms/'+c).get();if(!s.exists())return msg('ما فيه غرفة بهالرمز');enter(c,s.val().max)}catch(e){fail(e)}}}
 
 async function enter(c,max){const players=db.ref('rooms/'+c+'/players');myScore=0;
  const r=await players.transaction(p=>{p=p||{};if(!p[me.uid]&&Object.keys(p).length>=max)return;p[me.uid]=p[me.uid]||{name:profile.name,score:0};return p});
  if(!r.committed)return msg('الغرفة ممتلئة');
- code=c;ref=db.ref('rooms/'+c);
+ code=c;ref=db.ref('rooms/'+c);shown='';playing='';app.innerHTML='<div id="top" class="card"></div><div id="menu" class="card"></div><div id="stage" class="card"></div><button id="leave">طلوع من الغرفة</button><p id="msg"></p>';$('leave').onclick=leave;
  db.ref('.info/connected').on('value',s=>{if(!s.val())return;const m=players.child(me.uid);m.onDisconnect().remove();m.set({name:profile.name,score:myScore})});
  ref.on('value',s=>{room=s.val()||{};room.players=room.players||{};if(room.players[me.uid])myScore=room.players[me.uid].score;render()},fail)}
 
@@ -75,48 +81,67 @@ function award(key){key=code+key;if(seen===key)return;seen=key;
  ref.child('players/'+me.uid+'/score').transaction(n=>(n||0)+1);
  db.ref('users/'+me.uid+'/points').transaction(n=>(n||0)+1).then(r=>profile.points=r.snapshot.val())}
 
-const Q=['وش أكثر موقف فشلك؟','قلّد واحد من الشلة','مين أكثر واحد يتأخر؟','قل نكتة','وش أغرب أكلة جربتها؟','سو عشر تمارين ضغط','سمّ خمس دول بحرف الميم','تكلم بصوت مذيع أخبار','امدح كل واحد بكلمة','لو معك مليون وش أول شي تشتريه؟','سمّ ثلاث أكلات شعبية بخمس ثواني','تكلم بالفصحى لين يجي دورك'];
-const pick=()=>Q[Math.floor(Math.random()*Q.length)];
-function start(g){const s={g,id:Date.now()};
- if(g==='fast')s.delay=2000+Math.floor(Math.random()*4000);
- if(g==='dare'){s.turn=me.uid;s.q=pick()}
- if(g==='mem'){const i=['🐪','🌴','☕','⚽','🚗','🎮','🍕','🦅'];s.cards=[...i,...i].sort(()=>Math.random()-.5);s.turn=me.uid}
+const L={e:'سهل',m:'متوسط',h:'صعب'},NAMES={quiz:'أسئلة',miss:'وش الناقص؟',hunt:'صيد النجوم'};
+// السؤال | الجواب الصحيح | خطأ | خطأ
+const Q={e:['كم عدد أيام الأسبوع؟|7|5|6','وش عاصمة السعودية؟|الرياض|جدة|الدمام','وش لون الموز الناضج؟|أصفر|أزرق|بنفسجي','أي حيوان يسمى سفينة الصحراء؟|الجمل|الحصان|الفيل','كم رجل للعنكبوت؟|8|6|10','كم شهر في السنة؟|12|10|11','وش نشرب من البقرة؟|الحليب|العسل|الزيت'],
+m:['وش أكبر محيط؟|الهادئ|الأطلسي|الهندي','وش عاصمة اليابان؟|طوكيو|بكين|سيول','كم ضلع للمسدس؟|6|5|8','أي كوكب يسمى الكوكب الأحمر؟|المريخ|الزهرة|المشتري','كم لاعب لفريق القدم في الملعب؟|11|9|12','وش أطول حيوان؟|الزرافة|الفيل|الجمل','كم دقيقة في ساعتين ونص؟|150|130|180'],
+h:['وش عاصمة أستراليا؟|كانبرا|سيدني|ملبورن','وش أكبر كوكب؟|المشتري|زحل|نبتون','كم عدد عظام الإنسان البالغ؟|206|180|230','وش الرمز الكيميائي للذهب؟|Au|Ag|Gd','وش أصغر دولة بالمساحة؟|الفاتيكان|موناكو|مالطا','كم ناتج 17 × 6؟|102|96|112','في أي قارة صحراء أتاكاما؟|أمريكا الجنوبية|أفريقيا|آسيا']};
+const ITEMS='🍎 🍌 🍇 🍉 🚗 ✈️ 🚲 ⚽ 🏀 🎸 🐪 🐱 🐶 🐟 🌴 🌙 ⭐ ☕ 🍕 🎈 🔑 📱 ⏰ 👓'.split(' ');
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let shown='',playing='';
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+function start(g,lv){const s={g,lv,id:Date.now()};
+ if(g==='quiz')s.qs=mix(Q[lv]).slice(0,5);
+ if(g==='miss'){const [n,k]={e:[9,1],m:[12,2],h:[16,3]}[lv],p=mix(ITEMS);s.items=p.slice(0,n);s.gone=mix(s.items).slice(0,k);s.opts=mix([...s.gone,...p.slice(n,n+4)])}
  ref.child('state').set(s)}
 
-let fastId,goAt=0,sent=false;
 function render(){const s=room.state,isHost=host()===me.uid;
- let h=`<p>رمز الغرفة: <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' '+room.players[u].score).join(' | ')}</p>`;
- h+=isHost?'<button data-g="fast" class="y">أسرع ضغطة</button><button data-g="dare" class="b">أسئلة وتحديات</button><button data-g="mem" class="a">الذاكرة</button>':'<p>صاحب الغرفة يختار اللعبة</p>';
- if(s&&s.g==='fast'){
-  if(fastId!==s.id){clear();fastId=s.id;goAt=0;sent=false;
-   if(!s.win){timers.push(setTimeout(()=>{goAt=performance.now();render()},s.delay));
-    timers.push(setTimeout(judge,s.delay+6000))}}
-  const t=s.times||{};
-  if(s.win){h+=`<h1>${s.win==='none'?'ما فاز أحد':'الفايز: '+nameOf(s.win)}</h1>`;if(s.win===me.uid)award(s.id)}
-  else h+=`<button id="hit" class="${goAt?'y':'a'}">${sent||t[me.uid]?'انتظر الباقين':goAt?'اضغط!':'لا تضغط لين يصير أصفر'}</button>`;
-  if(!s.win&&isHost&&ids().every(u=>t[u]))timers.push(setTimeout(judge,0))}
- if(s&&s.g==='dare'){const turn=room.players[s.turn]?s.turn:host();
-  h+=`<h1>دور ${nameOf(turn)}</h1><p>${esc(s.q)}</p>`+(turn===me.uid?'<button id="ok" class="b">سويتها</button><button id="no" class="a">انسحبت</button>':'')}
- if(s&&s.g==='mem'){const m=s.got||{},o=s.open||[],turn=room.players[s.turn]?s.turn:host();
-  h+=`<p>دور ${nameOf(turn)}</p><div class="grid">${s.cards.map((c,i)=>{const show=m[i]||o.includes(i);return `<button data-c="${i}" class="${show?'open':''}">${show?esc(c):''}</button>`}).join('')}</div>`;
-  if(Object.keys(m).length===16){const n=u=>Object.values(m).filter(x=>x===u).length,best=Math.max(...Object.values(m).map(n));
-   h+=`<h1>الفايز: ${[...new Set(Object.values(m))].filter(u=>n(u)===best).map(nameOf).join(' و ')}</h1>`;if(n(me.uid)===best)award(s.id)}}
- app.innerHTML=h+'<button id="leave">طلوع من الغرفة</button><p id="msg"></p>';
- $('leave').onclick=leave;
- app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>start(b.dataset.g));
- app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>flip(+b.dataset.c));
- if($('hit'))$('hit').onpointerdown=()=>{if(sent||(room.state.times||{})[me.uid])return;sent=true;ref.child('state/times/'+me.uid).set(goAt?Math.max(1,Math.round(performance.now()-goAt)):99999)};
- if($('ok')){const next=ok=>{if(ok)award(s.id+'-'+s.n);const l=ids();ref.child('state').update({turn:l[(l.indexOf(me.uid)+1)%l.length],q:pick(),n:(s.n||0)+1})};$('ok').onclick=()=>next(true);$('no').onclick=()=>next(false)}}
+ $('top').innerHTML=`<p>رمز الغرفة <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' ⭐'+room.players[u].score).join(' | ')}</p>`;
+ const busy=s&&!s.over&&!ids().every(u=>(s.res||{})[u]!==undefined);
+ const m=$('menu');m.hidden=!!busy;
+ const key=isHost?'h':'p';if(m.dataset.k!==key){m.dataset.k=key;
+  m.innerHTML=isHost?'<select id="lv"><option value="e">سهل</option><option value="m">متوسط</option><option value="h">صعب</option></select><button data-g="quiz" class="b">❓ أسئلة</button><button data-g="miss" class="a">🖼️ وش الناقص؟</button><button data-g="hunt" class="y">⭐ صيد النجوم</button>':'<p>صاحب الغرفة يختار اللعبة</p>';
+  m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>start(b.dataset.g,$('lv').value))}
+ $('stage').hidden=!s;if(!s)return;
+ if(!busy)return results(s);
+ if(playing!==String(s.id)){clear();playing=String(s.id);shown='';countdown(s,3);
+  later(()=>{if(host()===me.uid)ref.child('state').transaction(x=>x&&x.id===s.id?{...x,over:true}:x)},s.g==='quiz'?75000:45000)}}
 
-function judge(){if(!room||host()!==me.uid)return;ref.child('state').transaction(s=>{if(!s||s.g!=='fast'||s.win)return s;
- const t=Object.entries(s.times||{}).filter(e=>e[1]<99999).sort((a,b)=>a[1]-b[1]);s.win=t[0]?t[0][0]:'none';return s})}
+function countdown(s,n){$('stage').innerHTML=`<p>${NAMES[s.g]}${s.g==='hunt'?'':' | '+L[s.lv]}</p><div class="count">${n}</div>`;
+ later(()=>n>1?countdown(s,n-1):({quiz,miss,hunt})[s.g](s),1000)}
+function done(s,score){ref.child('state/res/'+me.uid).set(score);$('stage').innerHTML='<h1>خلصت!</h1><p>انتظر الباقين…</p>'}
 
-function flip(i){const s=room.state,turn=room.players[s.turn]?s.turn:host(),o=s.open||[],m=s.got||{};
- if(turn!==me.uid||o.length>1||o.includes(i)||m[i])return;
- const n=[...o,i],st=ref.child('state');
- if(n.length===2&&s.cards[n[0]]===s.cards[n[1]])return st.update({open:null,['got/'+n[0]]:me.uid,['got/'+n[1]]:me.uid});
- st.update({open:n});
- if(n.length===2)timers.push(setTimeout(()=>{const l=ids();st.update({open:null,turn:l[(l.indexOf(me.uid)+1)%l.length]})},1000))}
+function quiz(s,i=0,right=0){if(i>=s.qs.length)return done(s,right);
+ const [q,ok,x,y]=s.qs[i].split('|');let answered=false;
+ $('stage').innerHTML=`<p>سؤال ${i+1} من ${s.qs.length} (١٠ ثواني)</p><h2>${q}</h2>`+mix([ok,x,y]).map(o=>`<button data-o="${o}">${o}</button>`).join('');
+ const answer=o=>{if(answered)return;answered=true;clearTimeout(t);
+  $('stage').querySelectorAll('[data-o]').forEach(b=>{if(b.dataset.o===ok)b.className='b';else if(b.dataset.o===o)b.className='a'});
+  later(()=>quiz(s,i+1,right+(o===ok)),900)};
+ const t=setTimeout(()=>answer(null),10000);timers.push(t);
+ $('stage').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>answer(b.dataset.o))}
+
+function miss(s){const grid=hide=>'<div class="grid">'+s.items.map(x=>`<div>${hide&&s.gone.includes(x)?'':x}</div>`).join('')+'</div>';
+ $('stage').innerHTML='<p>احفظ الصورة (٥ ثواني)</p>'+grid(false);
+ later(()=>{$('stage').innerHTML='<div class="count">👀</div>'},5000);
+ later(()=>{const k=s.gone.length,sel=new Set();
+  $('stage').innerHTML=`<p>وش الناقص؟ اختر ${k}</p>`+grid(true)+'<div class="grid">'+s.opts.map(x=>`<button data-x="${x}">${x}</button>`).join('')+'</div>';
+  $('stage').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const x=b.dataset.x;sel.has(x)?sel.delete(x):sel.add(x);b.classList.toggle('on');
+   if(sel.size===k)done(s,s.gone.filter(g=>sel.has(g)).length)})},8000)}
+
+function hunt(s){const size={e:8,m:12,h:16}[s.lv],bombs={e:1,m:2,h:3}[s.lv];let hits=0,pen=0;const t0=performance.now();
+ $('stage').innerHTML='<p id="info"></p><div id="field"></div>';
+ const next=()=>{const f=$('field');f.innerHTML='';$('info').textContent='النجوم '+hits+' / '+size+' | لا تلمس 💣';
+  const cells=mix([...Array(12).keys()]).slice(0,bombs+1);
+  cells.forEach((c,i)=>{const b=document.createElement('button');b.textContent=i?'💣':'⭐';b.className=i?'a':'y';
+   b.style.left=(c%3*33+5)+'%';b.style.top=(Math.floor(c/3)*25+3)+'%';
+   b.onpointerdown=()=>{if(i){pen+=2000;b.remove();return}if(++hits>=size)return done(s,Math.round(performance.now()-t0+pen));next()};f.append(b)})};
+ next()}
+
+function results(s){const res=s.res||{},key='r'+s.id+Object.keys(res).length+!!s.over;if(shown===key)return;shown=key;clear();playing=String(s.id);
+ const low=s.g==='hunt',list=Object.entries(res).sort((a,b)=>low?a[1]-b[1]:b[1]-a[1]);
+ const best=list.length?list[0][1]:0,win=list.filter(e=>e[1]===best&&(low||best>0));
+ $('stage').innerHTML=`<h1>${win.length?'🏆 '+win.map(e=>nameOf(e[0])).join(' و '):'ما فاز أحد'}</h1>`+list.map(([u,v])=>`<p>${nameOf(u)}: ${low?(v/1000).toFixed(1)+' ثانية':v+' صح'}</p>`).join('')+(s.g==='miss'?'<p>الناقص كان: '+s.gone.join(' ')+'</p>':'');
+ if(win.some(e=>e[0]===me.uid))award(s.id)}
 </script>
 </body>
 </html>
