@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>صالة الشلة</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#2b1d5c;color:#fff;font:700 1.1rem system-ui,sans-serif;min-height:100vh}
+#app{max-width:480px;margin:auto;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center}
+h1{color:#ffd23f}
+button,input,select{font:inherit;border:0;border-radius:14px;padding:14px;background:#fff;color:#1d1240;touch-action:manipulation}
+.y{background:#ffd23f}.a{background:#ff5a5f}.b{background:#2ec4b6}
+#hit{height:45vh;font-size:2rem}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grid button{height:70px;font-size:1.8rem;background:#6a55c2;padding:0}
+.grid .open{background:#fff}
+#msg{color:#ffd23f;min-height:1.4em}
+</style>
+</head>
+<body>
+<div id="app">جاري التحميل…</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp({
+apiKey:"AIzaSyBw6KIGa0-u3Dckr0RC7wsIPkVvDNZiqqk",
+authDomain:"salat-alshilla-45f12.firebaseapp.com",
+databaseURL:"https://salat-alshilla-45f12-default-rtdb.europe-west1.firebasedatabase.app",
+projectId:"salat-alshilla-45f12",
+appId:"1:859004639968:web:3d01637012da111ba9ce85"
+});
+const auth=firebase.auth(),db=firebase.database(),app=document.getElementById('app');
+const $=i=>document.getElementById(i);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const msg=t=>{if($('msg'))$('msg').textContent=t};
+const fail=e=>msg('صار خطأ: '+(e.code||e.message));
+const cups=p=>(p>=1?'🥉':'')+(p>=5?'🥈':'')+(p>=15?'🥇':'')+(p>=30?'🏆':'');
+let me,profile={name:'لاعب',points:0},code,room,ref,myScore=0,timers=[],seen='';
+const clear=()=>{timers.forEach(clearTimeout);timers=[]};
+
+auth.onAuthStateChanged(async u=>{me=u;if(!u)return loginPage();
+ try{const s=await db.ref('users/'+u.uid).get();profile=s.val()||{name:u.displayName||'لاعب',points:0};home()}catch(e){app.innerHTML='<p id="msg"></p>';fail(e)}});
+
+function loginPage(){app.innerHTML=`<h1>صالة الشلة</h1><input id="em" type="email" dir="ltr" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر (٦ أو أكثر)"><input id="nm" maxlength="14" placeholder="اسمك (للحساب الجديد)"><button id="in" class="y">تسجيل دخول</button><button id="up" class="b">إنشاء حساب</button><p id="msg"></p>`;
+ $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
+ $('up').onclick=async()=>{const name=$('nm').value.trim();if(!name)return msg('اكتب اسمك');
+  try{const c=await auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value);profile={name,points:0};await db.ref('users/'+c.user.uid).set(profile);home()}catch(e){fail(e)}}}
+
+function home(){clear();app.innerHTML=`<h1>صالة الشلة</h1><p>${esc(profile.name)} | ${profile.points} نقطة ${cups(profile.points)}</p>
+ <p>عدد اللاعبين</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select><button id="make" class="y">إنشاء غرفة</button>
+ <input id="code" inputmode="numeric" maxlength="4" placeholder="رمز الغرفة"><button id="join" class="b">دخول إلى غرفة</button><button id="out">تسجيل خروج</button><p id="msg"></p>`;
+ $('out').onclick=()=>auth.signOut();
+ $('make').onclick=async()=>{try{const max=+$('max').value;let c,ok=false;
+   while(!ok){c=String(1000+Math.floor(Math.random()*9000));ok=!(await db.ref('rooms/'+c).get()).exists()}
+   await db.ref('rooms/'+c).set({max,host:me.uid});enter(c,max)}catch(e){fail(e)}};
+ $('join').onclick=async()=>{const c=$('code').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+   if(!/^\d{4}$/.test(c))return msg('الرمز ٤ أرقام');
+   try{const s=await db.ref('rooms/'+c).get();if(!s.exists())return msg('ما فيه غرفة بهالرمز');enter(c,s.val().max)}catch(e){fail(e)}}}
+
+async function enter(c,max){const players=db.ref('rooms/'+c+'/players');myScore=0;
+ const r=await players.transaction(p=>{p=p||{};if(!p[me.uid]&&Object.keys(p).length>=max)return;p[me.uid]=p[me.uid]||{name:profile.name,score:0};return p});
+ if(!r.committed)return msg('الغرفة ممتلئة');
+ code=c;ref=db.ref('rooms/'+c);
+ db.ref('.info/connected').on('value',s=>{if(!s.val())return;const m=players.child(me.uid);m.onDisconnect().remove();m.set({name:profile.name,score:myScore})});
+ ref.on('value',s=>{room=s.val()||{};room.players=room.players||{};if(room.players[me.uid])myScore=room.players[me.uid].score;render()},fail)}
+
+function leave(){clear();ref.off();db.ref('.info/connected').off();const m=ref.child('players/'+me.uid);m.onDisconnect().cancel();m.remove();home()}
+
+const ids=()=>Object.keys(room.players).sort();
+const host=()=>room.players[room.host]?room.host:ids()[0];
+const nameOf=u=>room.players[u]?esc(room.players[u].name):'لاعب طلع';
+function award(key){key=code+key;if(seen===key)return;seen=key;
+ try{if(localStorage.getItem('won')===key)return;localStorage.setItem('won',key)}catch(e){}
+ ref.child('players/'+me.uid+'/score').transaction(n=>(n||0)+1);
+ db.ref('users/'+me.uid+'/points').transaction(n=>(n||0)+1).then(r=>profile.points=r.snapshot.val())}
+
+const Q=['وش أكثر موقف فشلك؟','قلّد واحد من الشلة','مين أكثر واحد يتأخر؟','قل نكتة','وش أغرب أكلة جربتها؟','سو عشر تمارين ضغط','سمّ خمس دول بحرف الميم','تكلم بصوت مذيع أخبار','امدح كل واحد بكلمة','لو معك مليون وش أول شي تشتريه؟','سمّ ثلاث أكلات شعبية بخمس ثواني','تكلم بالفصحى لين يجي دورك'];
+const pick=()=>Q[Math.floor(Math.random()*Q.length)];
+function start(g){const s={g,id:Date.now()};
+ if(g==='fast')s.delay=2000+Math.floor(Math.random()*4000);
+ if(g==='dare'){s.turn=me.uid;s.q=pick()}
+ if(g==='mem'){const i=['🐪','🌴','☕','⚽','🚗','🎮','🍕','🦅'];s.cards=[...i,...i].sort(()=>Math.random()-.5);s.turn=me.uid}
+ ref.child('state').set(s)}
+
+let fastId,goAt=0,sent=false;
+function render(){const s=room.state,isHost=host()===me.uid;
+ let h=`<p>رمز الغرفة: <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' '+room.players[u].score).join(' | ')}</p>`;
+ h+=isHost?'<button data-g="fast" class="y">أسرع ضغطة</button><button data-g="dare" class="b">أسئلة وتحديات</button><button data-g="mem" class="a">الذاكرة</button>':'<p>صاحب الغرفة يختار اللعبة</p>';
+ if(s&&s.g==='fast'){
+  if(fastId!==s.id){clear();fastId=s.id;goAt=0;sent=false;
+   if(!s.win){timers.push(setTimeout(()=>{goAt=performance.now();render()},s.delay));
+    timers.push(setTimeout(judge,s.delay+6000))}}
+  const t=s.times||{};
+  if(s.win){h+=`<h1>${s.win==='none'?'ما فاز أحد':'الفايز: '+nameOf(s.win)}</h1>`;if(s.win===me.uid)award(s.id)}
+  else h+=`<button id="hit" class="${goAt?'y':'a'}">${sent||t[me.uid]?'انتظر الباقين':goAt?'اضغط!':'لا تضغط لين يصير أصفر'}</button>`;
+  if(!s.win&&isHost&&ids().every(u=>t[u]))timers.push(setTimeout(judge,0))}
+ if(s&&s.g==='dare'){const turn=room.players[s.turn]?s.turn:host();
+  h+=`<h1>دور ${nameOf(turn)}</h1><p>${esc(s.q)}</p>`+(turn===me.uid?'<button id="ok" class="b">سويتها</button><button id="no" class="a">انسحبت</button>':'')}
+ if(s&&s.g==='mem'){const m=s.got||{},o=s.open||[],turn=room.players[s.turn]?s.turn:host();
+  h+=`<p>دور ${nameOf(turn)}</p><div class="grid">${s.cards.map((c,i)=>{const show=m[i]||o.includes(i);return `<button data-c="${i}" class="${show?'open':''}">${show?esc(c):''}</button>`}).join('')}</div>`;
+  if(Object.keys(m).length===16){const n=u=>Object.values(m).filter(x=>x===u).length,best=Math.max(...Object.values(m).map(n));
+   h+=`<h1>الفايز: ${[...new Set(Object.values(m))].filter(u=>n(u)===best).map(nameOf).join(' و ')}</h1>`;if(n(me.uid)===best)award(s.id)}}
+ app.innerHTML=h+'<button id="leave">طلوع من الغرفة</button><p id="msg"></p>';
+ $('leave').onclick=leave;
+ app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>start(b.dataset.g));
+ app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>flip(+b.dataset.c));
+ if($('hit'))$('hit').onpointerdown=()=>{if(sent||(room.state.times||{})[me.uid])return;sent=true;ref.child('state/times/'+me.uid).set(goAt?Math.max(1,Math.round(performance.now()-goAt)):99999)};
+ if($('ok')){const next=ok=>{if(ok)award(s.id+'-'+s.n);const l=ids();ref.child('state').update({turn:l[(l.indexOf(me.uid)+1)%l.length],q:pick(),n:(s.n||0)+1})};$('ok').onclick=()=>next(true);$('no').onclick=()=>next(false)}}
+
+function judge(){if(!room||host()!==me.uid)return;ref.child('state').transaction(s=>{if(!s||s.g!=='fast'||s.win)return s;
+ const t=Object.entries(s.times||{}).filter(e=>e[1]<99999).sort((a,b)=>a[1]-b[1]);s.win=t[0]?t[0][0]:'none';return s})}
+
+function flip(i){const s=room.state,turn=room.players[s.turn]?s.turn:host(),o=s.open||[],m=s.got||{};
+ if(turn!==me.uid||o.length>1||o.includes(i)||m[i])return;
+ const n=[...o,i],st=ref.child('state');
+ if(n.length===2&&s.cards[n[0]]===s.cards[n[1]])return st.update({open:null,['got/'+n[0]]:me.uid,['got/'+n[1]]:me.uid});
+ st.update({open:n});
+ if(n.length===2)timers.push(setTimeout(()=>{const l=ids();st.update({open:null,turn:l[(l.indexOf(me.uid)+1)%l.length]})},1000))}
+</script>
+</body>
+</html>
