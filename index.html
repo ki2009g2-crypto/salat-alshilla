@@ -34,6 +34,7 @@ button{box-shadow:0 4px 0 #0005}button:active{transform:translateY(3px);box-shad
 #how div{font-size:1.4rem;animation:up .6s}#how b{display:block;font-size:4.5rem}
 .words{grid-template-columns:repeat(5,1fr);gap:5px}.words>*{font-size:.8rem;min-height:56px;box-shadow:none;color:#fff}
 .words .r{background:#d9363e}.words .u{background:#1769d1}.words .n{background:#9a8761}.words .x{background:#000}
+.map{grid-template-columns:repeat(3,1fr)}.map>*{font-size:.85rem;min-height:74px;color:#fff;box-shadow:none}.map .on{outline:4px solid #ffd23f}
 @keyframes up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
 .game{text-align:right}.game small{display:block;opacity:.7}
 </style>
@@ -73,7 +74,7 @@ function loginPage(){app.innerHTML=`<button class="chip" id="bk">رجوع</butto
 function home(){clear();app.innerHTML=`<button class="chip" id="acc">${me?'👤 '+esc(profile.name)+' | '+profile.points+' '+cups(profile.points):'👤 دخول / حساب جديد'}</button><h1>صالة الشلة</h1>
  <div class="card split"><div><p>إنشاء غرفة</p><select id="max">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option value="${n}" ${n===4?'selected':''}>${n} لاعبين</option>`).join('')}</select><button id="make" class="y">إنشاء</button></div><i></i>
  <div><p>دخول غرفة</p><input id="code" inputmode="numeric" maxlength="4" placeholder="الرمز"><button id="join" class="b">دخول</button></div></div>
- <button id="solo" class="b">🤖 العب لوحدك أو ضد بوت</button><button id="games" class="a">🎮 قائمة الألعاب</button><p id="msg"></p><small>النسخة ٦</small>`;
+ <button id="solo" class="b">🤖 العب لوحدك أو ضد بوت</button><button id="games" class="a">🎮 قائمة الألعاب</button><p id="msg"></p><small>النسخة ٧</small>`;
  $('games').onclick=gameList;$('solo').onclick=()=>soloMenu();
  $('acc').onclick=()=>{if(!me)return loginPage();app.innerHTML=`<button class="chip" id="bk">رجوع</button><h1>${esc(profile.name)}</h1><p>${profile.points} نقطة ${cups(profile.points)}</p><button id="out" class="a">تسجيل خروج</button>`;$('bk').onclick=home;$('out').onclick=()=>{profile={name:'لاعب',points:0};auth.signOut()}};
  $('make').onclick=async()=>{if(!me)return loginPage();try{const max=+$('max').value;let c,ok=false;
@@ -100,7 +101,7 @@ function award(key){key=code+key;if(seen===key)return;seen=key;
  ref.child('players/'+me.uid+'/score').transaction(n=>(n||0)+1);
  db.ref('users/'+me.uid+'/points').transaction(n=>(n||0)+1).then(r=>profile.points=r.snapshot.val())}
 
-const L={e:'سهل',m:'متوسط',h:'صعب'},NAMES={code:'الكلمة السرية',quiz:'أسئلة',miss:'وش الناقص؟',hunt:'صيد النجوم'};
+const L={e:'سهل',m:'متوسط',h:'صعب'},NAMES={war:'حرب القبايل',code:'الكلمة السرية',quiz:'أسئلة',miss:'وش الناقص؟',hunt:'صيد النجوم'};
 // السؤال | الجواب الصحيح | خطأ | خطأ
 const Q={e:['كم عدد أيام الأسبوع؟|7|5|6','وش عاصمة السعودية؟|الرياض|جدة|الدمام','وش لون الموز الناضج؟|أصفر|أزرق|بنفسجي','أي حيوان يسمى سفينة الصحراء؟|الجمل|الحصان|الفيل','كم رجل للعنكبوت؟|8|6|10','كم شهر في السنة؟|12|10|11','وش نشرب من البقرة؟|الحليب|العسل|الزيت'],
 m:['وش أكبر محيط؟|الهادئ|الأطلسي|الهندي','وش عاصمة اليابان؟|طوكيو|بكين|سيول','كم ضلع للمسدس؟|6|5|8','أي كوكب يسمى الكوكب الأحمر؟|المريخ|الزهرة|المشتري','كم لاعب لفريق القدم في الملعب؟|11|9|12','وش أطول حيوان؟|الزرافة|الفيل|الجمل','كم دقيقة في ساعتين ونص؟|150|130|180'],
@@ -109,16 +110,16 @@ const ITEMS='🍎 🍌 🍇 🍉 🚗 ✈️ 🚲 ⚽ 🏀 🎸 🐪 🐱 🐶 �
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let shown='',playing='';
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
-const INFO={code:['🕵️','فريقين وقائد يعطي تلميح (من ٤ لاعبين)'],quiz:['❓','٥ أسئلة، الأكثر صح يفوز'],miss:['🖼️','احفظ الصورة واعرف وش اختفى'],hunt:['⭐','اجمع النجوم بأسرع وقت ولا تلمس 💣']};
+const INFO={war:['⚔️','وزع جنودك واحتل الخريطة (٢ إلى ٦ لاعبين)'],code:['🕵️','فريقين وقائد يعطي تلميح (من ٤ لاعبين)'],quiz:['❓','٥ أسئلة، الأكثر صح يفوز'],miss:['🖼️','احفظ الصورة واعرف وش اختفى'],hunt:['⭐','اجمع النجوم بأسرع وقت ولا تلمس 💣']};
 function gameList(){app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>قائمة الألعاب</h1>'+Object.keys(INFO).map(g=>`<div class="card game"><b>${INFO[g][0]} ${NAMES[g]}</b><small>${INFO[g][1]}</small><button data-how="${g}">▶ كيف تلعب؟</button></div>`).join('')+'<p>أنشئ غرفة وصوتوا على اللعبة 👇</p><button id="go" class="y">إلى الغرف</button>';$('bk').onclick=$('go').onclick=home;howBind(app)}
 function vote(){const v=room.votes||{},m=$('menu');
- m.querySelectorAll('[data-g]').forEach(b=>{const g=b.dataset.g;b.textContent=INFO[g][0]+' '+NAMES[g]+' ('+ids().filter(u=>v[u]===g).length+')';b.style.outline=v[me.uid]===g?'4px solid #fff':'';b.disabled=g==='code'&&ids().length<4;b.style.opacity=b.disabled?.4:1});
+ m.querySelectorAll('[data-g]').forEach(b=>{const g=b.dataset.g;b.textContent=INFO[g][0]+' '+NAMES[g]+' ('+ids().filter(u=>v[u]===g).length+')';b.style.outline=v[me.uid]===g?'4px solid #fff':'';b.disabled=ids().length<(MIN[g]||1);b.style.opacity=b.disabled?.4:1});
  if(host()===me.uid&&ids().every(u=>v[u]))setTimeout(()=>{const x=room.votes||{};if(!ids().every(u=>x[u]))return;
   const n=g=>ids().filter(u=>x[u]===g).length,best=Math.max(...Object.keys(INFO).map(n));
   start(mix(Object.keys(INFO).filter(g=>n(g)===best))[0],$('lv').value)},600)}
 let solo={lv:'e',bot:''};
 function soloMenu(){clear();const opt=(list,sel)=>list.map(([v,t])=>`<option value="${v}" ${v===sel?'selected':''}>${t}</option>`).join('');
- app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>لعب فردي</h1><div class="card"><p>مستوى اللعبة</p><select id="lv">'+opt(Object.entries(L),solo.lv)+'</select><p>الخصم</p><select id="bot">'+opt([['','لوحدي'],['e','بوت سهل 🤖'],['m','بوت متوسط 🤖'],['h','بوت صعب 🤖']],solo.bot)+'</select></div>'+Object.keys(INFO).filter(g=>g!=='code').map(g=>`<button data-g="${g}" class="y">${INFO[g][0]} ${NAMES[g]}</button><button data-how="${g}">▶ كيف تلعب ${NAMES[g]}؟</button>`).join('');howBind(app);
+ app.innerHTML='<button class="chip" id="bk">رجوع</button><h1>لعب فردي</h1><div class="card"><p>مستوى اللعبة</p><select id="lv">'+opt(Object.entries(L),solo.lv)+'</select><p>الخصم</p><select id="bot">'+opt([['','لوحدي'],['e','بوت سهل 🤖'],['m','بوت متوسط 🤖'],['h','بوت صعب 🤖']],solo.bot)+'</select></div>'+Object.keys(INFO).filter(g=>g!=='code'&&g!=='war').map(g=>`<button data-g="${g}" class="y">${INFO[g][0]} ${NAMES[g]}</button><button data-how="${g}">▶ كيف تلعب ${NAMES[g]}؟</button>`).join('');howBind(app);
  $('bk').onclick=home;
  app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{solo={lv:$('lv').value,bot:$('bot').value};soloPlay(b.dataset.g)})}
 function soloPlay(g){clear();const s=build(g,solo.lv);s.solo=true;app.innerHTML='<button class="chip" id="bk">رجوع</button><div id="stage" class="card"></div>';$('bk').onclick=soloMenu;countdown(s,3)}
@@ -134,7 +135,7 @@ function build(g,lv){const s={g,lv,id:Date.now()};
  if(g==='quiz')s.qs=mix(Q[lv]).slice(0,5);
  if(g==='miss'){const [n,k]={e:[9,1],m:[12,2],h:[16,3]}[lv],p=mix(ITEMS);s.items=p.slice(0,n);s.gone=mix(s.items).slice(0,k);s.opts=mix([...s.gone,...p.slice(n,n+4)])}
  return s}
-const HOW={code:[['👥','تنقسمون فريقين، ولكل فريق قائد'],['🗝️','القائد بس يشوف ألوان الكلمات'],['💬','يعطي تلميح من كلمة وحدة ورقم'],['👆','فريقه يختار الكلمات'],['💣','الكلمة السوداء تخسّركم على طول']],
+const HOW={war:[['🪖','بدورك وزّع جنودك الجدد على مناطقك'],['👆','اختر منطقتك ثم منطقة عدو جنبها'],['🎲','النرد الأعلى يكسب، والتعادل للمدافع'],['🚩','صفّر جنوده وتصير المنطقة لك'],['🏆','أول من يملك ٨ مناطق يفوز']],code:[['👥','تنقسمون فريقين، ولكل فريق قائد'],['🗝️','القائد بس يشوف ألوان الكلمات'],['💬','يعطي تلميح من كلمة وحدة ورقم'],['👆','فريقه يختار الكلمات'],['💣','الكلمة السوداء تخسّركم على طول']],
 quiz:[['⏱️','عندك ١٠ ثواني لكل سؤال'],['👆','اختر الجواب'],['🏆','الأكثر صح يفوز']],
 miss:[['👀','احفظ الصورة ٥ ثواني'],['🫥','تختفي وترجع ناقصة'],['✅','اختر الأشياء اللي اختفت']],
 hunt:[['3️⃣','انتظر العد'],['⭐','اضغط النجوم بسرعة'],['💣','القنبلة تزيد وقتك ثانيتين']]};
@@ -166,17 +167,46 @@ function codeView(s){const t=s.team[me.uid],boss=s.lead[t]===me.uid,open=s.open|
   if(c==='x'){x.winner=other(t);x.over=true}else if(done('r')||done('u')){x.winner=done('r')?'r':'u';x.over=true}else if(c!==t||x.left<=0)pass(x)})});
  if(s.over&&s.winner&&t===s.winner)award(s.id)}
 
-function start(g,lv){if(g==='code'){if(ids().length>=4)ref.update({state:buildCode(),votes:null});return}ref.update({state:build(g,lv),votes:null})}
+const MIN={war:2,code:4};
+const LAND='الواحة,السهل,الجبل,الوادي,الميناء,القلعة,السوق,النخيل,الكثبان,البئر,الغابة,المنارة'.split(',');
+const HUE=['#d9363e','#1769d1','#2e9e4f','#8e44ad','#d97706','#0f8b8d'];
+const near=(a,b)=>Math.abs(a%3-b%3)+Math.abs((a/3|0)-(b/3|0))===1;
+const lands=(x,u)=>x.own.filter(o=>o===u).length;
+function buildWar(){const order=mix(ids()).slice(0,6),own=mix([...Array(12)].map((_,i)=>order[i%order.length]));
+ return {g:'war',id:Date.now(),order,own,n:Array(12).fill(2),turn:order[0],add:3,sel:-1,log:'ابدأوا الحرب'}}
+function nextTurn(x){let i=x.order.indexOf(x.turn);for(let k=0;k<x.order.length;k++){i=(i+1)%x.order.length;if(lands(x,x.order[i]))break}
+ x.turn=x.order[i];x.add=Math.max(2,Math.floor(lands(x,x.turn)/2));x.sel=-1}
+const move=f=>ref.child('state').transaction(x=>{if(x&&x.g==='war'&&!x.over)f(x);return x});
+function warTap(x,i){const u=me.uid;if(x.turn!==u)return;
+ if(x.own[i]===u){if(x.add>0){x.n[i]++;x.add--}else x.sel=i;return}
+ const a=x.sel;if(x.add>0||a<0||x.own[a]!==u||x.n[a]<2||!near(a,i))return;
+ const d=()=>1+Math.floor(Math.random()*6),p=d(),q=d();x.log='🎲 المهاجم '+p+' | المدافع '+q;
+ if(p>q)x.n[i]--;else x.n[a]--;
+ if(x.n[i]<1){x.own[i]=u;x.n[i]=x.n[a]-1;x.n[a]=1;x.sel=i;x.log+=' | احتلال 🚩';if(lands(x,u)>=8){x.over=true;x.winner=u}}}
+function warView(s){const mine=!s.over&&s.turn===me.uid,col=u=>HUE[s.order.indexOf(u)];
+ let h=s.over?`<h1>🏆 ${s.winner?nameOf(s.winner):'انتهت'}</h1>`:`<h2 style="color:#ffd23f">دور ${nameOf(s.turn)}</h2><p>${mine?(s.add?'وزّع '+s.add+' جنود على مناطقك':'اختر منطقتك ثم هاجم جارتها'):'انتظر دورك'}</p>`;
+ h+=s.order.map(u=>`<small style="background:${col(u)};border-radius:9px;padding:4px">${nameOf(u)}: ${lands(s,u)} مناطق</small>`).join('')+`<p>${s.log}</p><div class="grid map">`+LAND.map((l,i)=>`<button data-t="${i}" class="${mine&&s.sel===i?'on':''}" style="background:${col(s.own[i])}">${l}<br>🪖 ${s.n[i]}</button>`).join('')+'</div>';
+ if(mine&&!s.add)h+='<button id="pass" class="y">إنهاء الدور</button>';
+ if(!s.over&&host()===me.uid)h+='<button id="skip">تخطي الدور</button><button id="end" class="a">إنهاء الحرب</button>';
+ $('stage').innerHTML=h;
+ if(mine)$('stage').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>move(x=>warTap(x,+b.dataset.t)));
+ if($('pass'))$('pass').onclick=()=>move(x=>{if(x.turn===me.uid)nextTurn(x)});
+ if($('skip'))$('skip').onclick=()=>move(nextTurn);
+ if($('end'))$('end').onclick=()=>move(x=>{x.over=true;x.winner=[...x.order].sort((a,b)=>lands(x,b)-lands(x,a))[0]});
+ if(s.over&&s.winner===me.uid)award(s.id)}
+
+function start(g,lv){if(g==='war'){if(ids().length>=2)ref.update({state:buildWar(),votes:null});return}if(g==='code'){if(ids().length>=4)ref.update({state:buildCode(),votes:null});return}ref.update({state:build(g,lv),votes:null})}
 
 function render(){const s=room.state,isHost=host()===me.uid;
  $('top').innerHTML=`<p>رمز الغرفة <b style="font-size:2rem;color:#ffd23f">${code}</b> (${ids().length}/${room.max})</p><p>${ids().map(u=>nameOf(u)+' ⭐'+room.players[u].score).join(' | ')}</p>`;
  const busy=s&&!s.over&&!ids().every(u=>(s.res||{})[u]!==undefined);
  const m=$('menu');m.hidden=!!busy;
  const key=isHost?'h':'p';if(m.dataset.k!==key){m.dataset.k=key;
-  m.innerHTML='<p style="color:#ffd23f">🗳️ لازم تصوت على اللعبة اللي تبيها</p><small>تبدأ لما الكل يصوت</small>'+(isHost?'<select id="lv"><option value="e">سهل</option><option value="m">متوسط</option><option value="h">صعب</option></select>':'')+'<button data-g="code" class="b"></button><button data-g="quiz" class="b"></button><button data-g="miss" class="a"></button><button data-g="hunt" class="y"></button>'+Object.keys(INFO).map(g=>`<button data-how="${g}">▶ كيف تلعب ${NAMES[g]}؟</button>`).join('');howBind(m);
+  m.innerHTML='<p style="color:#ffd23f">🗳️ لازم تصوت على اللعبة اللي تبيها</p><small>تبدأ لما الكل يصوت</small>'+(isHost?'<select id="lv"><option value="e">سهل</option><option value="m">متوسط</option><option value="h">صعب</option></select>':'')+'<button data-g="war" class="a"></button><button data-g="code" class="b"></button><button data-g="quiz" class="b"></button><button data-g="miss" class="a"></button><button data-g="hunt" class="y"></button>'+Object.keys(INFO).map(g=>`<button data-how="${g}">▶ كيف تلعب ${NAMES[g]}؟</button>`).join('');howBind(m);
   m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>ref.child('votes/'+me.uid).set(b.dataset.g))}
  if(!busy)vote();
  $('stage').hidden=!s;if(!s)return;
+ if(s.g==='war'){if(playing!==String(s.id)){clear();playing=String(s.id)}return warView(s)}
  if(s.g==='code'){if(playing!==String(s.id)){clear();playing=String(s.id)}return codeView(s)}
  if(!busy)return results(s);
  if(playing!==String(s.id)){clear();playing=String(s.id);shown='';countdown(s,3);
